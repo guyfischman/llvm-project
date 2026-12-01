@@ -1,0 +1,63 @@
+# RUN: llc -mtriple=x86_64-unknown-linux-gnu -run-pass x86-fixup-bw-insts -verify-machineinstrs %s -o - | FileCheck %s
+
+# A byte or word write to the stack pointer must not be widened. Nothing
+# models the uses of the upper bits of $rsp (RET64 has no $rsp operand), so
+# they can look dead to the liveness check.
+#
+# FIXME: All of these are widened, which clobbers the upper bits of $rsp.
+
+---
+# CHECK-LABEL: name: copy16
+name:            copy16
+body:             |
+  bb.0:
+    liveins: $edi
+    ; CHECK: $esp = MOV32rr undef $edi, implicit $di
+    $sp = MOV16rr $di, implicit killed $edi
+    INLINEASM &"", sideeffect attdialect, reguse, $sp
+    RET64
+...
+---
+# CHECK-LABEL: name: copy8
+name:            copy8
+body:             |
+  bb.0:
+    liveins: $edi
+    ; CHECK: $esp = MOV32rr undef $edi, implicit $dil
+    $spl = MOV8rr $dil, implicit killed $edi
+    INLINEASM &"", sideeffect attdialect, reguse, $spl
+    RET64
+...
+---
+# CHECK-LABEL: name: load16
+name:            load16
+body:             |
+  bb.0:
+    liveins: $rdi
+    ; CHECK: $esp = MOVZX32rm16 killed $rdi, 1, $noreg, 0, $noreg
+    $sp = MOV16rm killed $rdi, 1, $noreg, 0, $noreg
+    INLINEASM &"", sideeffect attdialect, reguse, $sp
+    RET64
+...
+---
+# CHECK-LABEL: name: load8
+name:            load8
+body:             |
+  bb.0:
+    liveins: $rdi
+    ; CHECK: $esp = MOVZX32rm8 killed $rdi, 1, $noreg, 0, $noreg
+    $spl = MOV8rm killed $rdi, 1, $noreg, 0, $noreg
+    INLINEASM &"", sideeffect attdialect, reguse, $spl
+    RET64
+...
+---
+# CHECK-LABEL: name: zext8to16
+name:            zext8to16
+body:             |
+  bb.0:
+    liveins: $edi
+    ; CHECK: $esp = MOVZX32rr8 $dil, implicit killed $edi
+    $sp = MOVZX16rr8 $dil, implicit killed $edi
+    INLINEASM &"", sideeffect attdialect, reguse, $sp
+    RET64
+...
